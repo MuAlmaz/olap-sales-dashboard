@@ -1,9 +1,13 @@
 # 📊 Executive Retail BI & OLAP Dashboard
 
+| Student Name | Seat Number | Institution |
+| :--- | :--- | :--- |
+| Mohamed Ahmed Almaz | 57879 | Faculty of Business, Alexandria University |
+
 An interactive Business Intelligence and OLAP analytics dashboard built with **Streamlit**, **Plotly**, and **Pandas** on the **Sample Superstore** retail dataset.
 
 ## 🚀 Live Deployment
-- **Live App URL: https://olap-sales-dashboard-kswdon9eayv7hbd2gbhoxv.streamlit.app/
+- **Live App URL:**: https://olap-sales-dashboard-kswdon9eayv7hbd2gbhoxv.streamlit.app/
 
 ## 📸 Dashboard Preview
 ![Executive KPIs, Category Margin, and Monthly Revenue Trends](dashboard-kpis-and-trends.png)
