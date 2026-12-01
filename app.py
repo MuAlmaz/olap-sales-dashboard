@@ -115,3 +115,149 @@ else:
         f"✅ **Healthy Margins:** All selected categories exceed the 10% margin threshold. "
         f"**{top_cat['Category']}** leads profit at **${top_cat['Profit']:,.0f}** ({top_cat['Margin']:.1f}% margin)."
     )
+
+    st.divider()
+
+# Top row charts: Category Bar Chart & Monthly Dual-Axis Trend
+col_left, col_right = st.columns(2)
+
+# Horizontal bar chart ranking categories by revenue and coloring by profit margin
+with col_left:
+    st.subheader("1. Category Revenue & Profit Margin %")
+    cat_sorted = cat_perf.sort_values("Sales", ascending=True)
+    fig_bar = px.bar(
+        cat_sorted,
+        x="Sales",
+        y="Category",
+        orientation="h",
+        color="Margin",
+        color_continuous_scale="Tealgrn",
+        text_auto=".3s",
+        template="plotly_dark",
+        labels={"Sales": "Revenue ($)", "Margin": "Margin %"},
+    )
+    fig_bar.update_layout(height=380, margin=dict(l=10, r=10, t=20, b=10))
+    st.plotly_chart(fig_bar, use_container_width=True)
+
+# Dual-axis chart combining monthly revenue bars with a profit margin % line
+with col_right:
+    st.subheader("2. Monthly Revenue vs. Profit Margin %")
+    monthly = (
+        df.groupby("YearMonth", as_index=False)
+        .agg(Sales=("Sales", "sum"), Profit=("Profit", "sum"))
+        .sort_values("YearMonth")
+    )
+    monthly["Margin_Pct"] = np.where(monthly["Sales"] > 0, monthly["Profit"] / monthly["Sales"] * 100, 0)
+
+    fig_dual = make_subplots(specs=[[{"secondary_y": True}]])
+    fig_dual.add_trace(
+        go.Bar(
+            x=monthly["YearMonth"],
+            y=monthly["Sales"],
+            name="Revenue ($)",
+            marker_color="#3B82F6",
+        ),
+        secondary_y=False,
+    )
+    fig_dual.add_trace(
+        go.Scatter(
+            x=monthly["YearMonth"],
+            y=monthly["Margin_Pct"],
+            name="Margin %",
+            mode="lines+markers",
+            line=dict(color="#10B981", width=3),
+        ),
+        secondary_y=True,
+    )
+    fig_dual.update_layout(
+        hovermode="x unified",
+        template="plotly_dark",
+        height=380,
+        margin=dict(l=10, r=10, t=20, b=10),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    )
+    fig_dual.update_yaxes(title_text="Revenue ($)", secondary_y=False)
+    fig_dual.update_yaxes(title_text="Margin %", secondary_y=True)
+    st.plotly_chart(fig_dual, use_container_width=True)
+
+# Bubble scatter comparing sub-category sales, profit, and units sold with an OLS trendline
+st.subheader("3. Sub-Category Sales vs. Profit & Discount Impact (OLS Trendline)")
+subcat = (
+    df.groupby(["Category", "Sub-Category"], as_index=False)
+    .agg(
+        Sales=("Sales", "sum"),
+        Profit=("Profit", "sum"),
+        Quantity=("Quantity", "sum"),
+        Avg_Discount=("Discount", "mean"),
+    )
+)
+subcat["Avg_Discount_Pct"] = subcat["Avg_Discount"] * 100
+
+fig_scatter = px.scatter(
+    subcat,
+    x="Sales",
+    y="Profit",
+    size="Quantity",
+    color="Category",
+    hover_name="Sub-Category",
+    hover_data={"Avg_Discount_Pct": ":.1f", "Sales": ":$,.0f", "Profit": ":$,.0f"},
+    trendline="ols",
+    template="plotly_dark",
+    labels={"Sales": "Total Sales ($)", "Profit": "Total Profit ($)", "Quantity": "Units Sold"},
+)
+fig_scatter.update_layout(height=420, margin=dict(l=10, r=10, t=20, b=10))
+st.plotly_chart(fig_scatter, use_container_width=True)
+
+# Regional summary table with progress bars and 6-period sales sparklines
+st.subheader("4. Regional Executive Scorecard")
+reg_summary = (
+    df.groupby("Region", as_index=False)
+    .agg(
+        Revenue=("Sales", "sum"),
+        Profit=("Profit", "sum"),
+        Avg_Discount=("Discount", "mean"),
+    )
+)
+reg_summary["Margin_Pct"] = np.where(reg_summary["Revenue"] > 0, reg_summary["Profit"] / reg_summary["Revenue"] * 100, 0)
+reg_summary["Avg_Discount"] = reg_summary["Avg_Discount"] * 100
+
+# Build the last 6 periods of sales per region for the inline sparkline column
+recent_months = sorted(df["YearMonth"].unique())[-6:]
+sparkline_map = {}
+for reg in reg_summary["Region"]:
+    reg_m = (
+        df[(df["Region"] == reg) & (df["YearMonth"].isin(recent_months))]
+        .groupby("YearMonth")["Sales"]
+        .sum()
+        .reindex(recent_months, fill_value=0)
+        .tolist()
+    )
+    sparkline_map[reg] = reg_m
+
+reg_summary["Trend"] = reg_summary["Region"].map(sparkline_map)
+max_rev = float(reg_summary["Revenue"].max()) if not reg_summary.empty else 1.0
+
+st.dataframe(
+    reg_summary[["Region", "Revenue", "Margin_Pct", "Avg_Discount", "Trend"]],
+    use_container_width=True,
+    hide_index=True,
+    column_config={
+        "Revenue": st.column_config.ProgressColumn(
+            "Revenue ($)",
+            format="$%,.0f",
+            min_value=0,
+            max_value=max_rev,
+        ),
+        "Margin_Pct": st.column_config.NumberColumn(
+            "Profit Margin",
+            format="%.1f%%",
+        ),
+        "Avg_Discount": st.column_config.NumberColumn(
+            "Avg Discount",
+            format="%.1f%%",
+        ),
+        "Trend": st.column_config.LineChartColumn(
+            "6-Period Sales Trend",
+        ),
+    },
+)
